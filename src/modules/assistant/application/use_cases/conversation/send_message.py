@@ -5,7 +5,10 @@ from dataclasses import dataclass
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
-from modules.assistant.application.prompts import build_system_prompt
+from modules.assistant.application.prompts import (
+    build_system_prompt,
+    build_untrusted_context_message,
+)
 from modules.assistant.application.tool_executor import (
     AssistantToolExecutor,
     ToolExecutionContext,
@@ -138,16 +141,18 @@ class SendMessageUseCase:
         summary_message_count: int = 0,
     ) -> AsyncIterator[AssistantSSEEvent]:
         start_perf = time.perf_counter()
-        system_prompt = build_system_prompt(
-            user_role=data.user_role,
-            current_route=data.current_route,
-            conversation_summary=conversation_summary,
-        )
+        system_prompt = build_system_prompt(user_role=data.user_role)
         tools = get_assistant_tools(data.user_role)
 
         llm_messages: list[dict[str, Any]] = [
             {"role": msg.role, "content": msg.content} for msg in recent_messages
         ]
+        context_message = build_untrusted_context_message(
+            current_route=data.current_route,
+            conversation_summary=conversation_summary,
+        )
+        if context_message is not None:
+            llm_messages.append({"role": "user", "content": context_message})
         llm_messages.append({"role": "user", "content": cleaned_content})
 
         accumulated_text: list[str] = []

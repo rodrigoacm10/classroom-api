@@ -252,15 +252,12 @@ class FakeLLMProvider:
 
 
 class TestBuildSystemPrompt:
-    def test_includes_user_role_route_and_professor_restrictions(self) -> None:
-        prompt = build_system_prompt(
-            user_role=UserRole.PROFESSOR,
-            current_route="/dashboard/chamadas",
-        )
+    def test_includes_user_role_and_professor_restrictions(self) -> None:
+        prompt = build_system_prompt(user_role=UserRole.PROFESSOR)
         assert "Professor (professor)" in prompt
-        assert "/dashboard/chamadas" in prompt
         assert "/dashboard/convites" in prompt
         assert "search_locus_docs" in prompt
+        assert "Tela atual" not in prompt
 
 
 class TestSendMessageUseCase:
@@ -322,6 +319,12 @@ class TestSendMessageUseCase:
         assert events[2].data["sources"] == []
 
         assert knowledge_repo.queries == []
+        prompt = llm.recorded_calls[0]["system_prompt"]
+        messages = llm.recorded_calls[0]["messages"]
+        assert "Tela atual" not in prompt
+        assert messages[-2]["content"].startswith("<<<LOCUS_DADOS>>>")
+        assert "rota: /dashboard" in messages[-2]["content"]
+        assert messages[-1]["content"] == "Olá!"
         assert conv_repo.conversations[conv_id].title == "Olá!"
         assert len(conv_repo.messages) == 2
 
