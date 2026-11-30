@@ -36,9 +36,33 @@ A distância entre o aluno e a sala é calculada com Haversine. O PostGIS entra 
 
 ## Processamento do relatório
 
-O relatório de frequência é o componente de processamento do projeto. Para cada aluno, o cálculo da distância é independente dos outros. Os dados sobem para a memória, o cálculo roda em paralelo e o resultado é agregado.
+O relatório de frequência é o componente de processamento do projeto. Cada aluno é calculado sem depender dos outros. A geração tem três fases.
 
-Há três estratégias, escolhidas pela variável `REPORT_STRATEGY` na subida do processo: sequencial, pool de processos e pool de threads com NumPy. O padrão é o pool de processos. A resposta do relatório informa a estratégia usada, a quantidade de workers e a duração. CUDA e OpenCL não são usados: o ambiente de publicação não oferece GPU, e a carga é de muitos cálculos pequenos, bem atendida por CPU.
+1. A API lê a turma uma vez e sobe os dados para a memória. Essa fase é de entrada e saída e roda em sequência.
+2. O cálculo de cada aluno acontece em paralelo: presenças, faltas, confirmações irregulares e a distância de cada confirmação até a sala, pela fórmula de Haversine. A função não acessa banco nem rede.
+3. A API junta os resultados: média da turma, quantidade de alunos abaixo de 75% e a lista ordenada pela frequência.
+
+A resposta traz `strategy_used`, `workers_used` e `duration_ms`. Os mesmos números ficam gravados no log da geração.
+
+A estratégia é escolhida na subida do processo, pelas variáveis `REPORT_STRATEGY` e `REPORT_MAX_WORKERS` do `.env`. Trocar o valor exige reiniciar a API, seja o `uvicorn` ou o executável `locus-api`. Um valor desconhecido em `REPORT_STRATEGY` cai no pool de processos.
+
+| `REPORT_STRATEGY` | Como calcula |
+|---|---|
+| `sequential` | Um aluno de cada vez, no próprio processo da API. É a base para medir o ganho das outras. Usa um worker. |
+| `process_pool` | Padrão. Abre vários processos do sistema operacional. Cada um tem o próprio interpretador e o próprio GIL, e o sistema os coloca em núcleos diferentes. O Haversine roda em Python puro, porque a função precisa ser enviada ao processo. No Linux o pool usa `fork`: os filhos herdam os dados já carregados e cada um recebe só o índice do aluno. Se o pool falhar, o cálculo segue em sequência. |
+| `thread_pool_numpy` | Abre várias threads no mesmo processo. Elas compartilham a memória, então não há cópia dos dados entre processos. O Haversine vetorizado do NumPy é implementado em C e solta o GIL durante a conta, e por isso as threads calculam ao mesmo tempo. Com Python puro, thread só alternaria de contexto. |
+
+`REPORT_MAX_WORKERS=0`, o padrão, usa a quantidade de núcleos que o processo realmente pode ocupar. No Linux isso vem de `sched_getaffinity`, que respeita o limite do container. Um número maior que zero fixa o tamanho do pool. CUDA e OpenCL não são usados: o ambiente de publicação não oferece GPU, e a carga é de muitos cálculos pequenos, bem atendida por CPU.
+
+Para gerar o relatório, um administrador ou professor abre a frequência da turma no painel. A API atende o mesmo pedido em `POST /subject-classes/{id-da-turma}/reports/frequency`.
+
+Para comparar as três estratégias sem banco, com alunos e confirmações sintéticos:
+
+```bash
+uv run python scripts/benchmark_report.py --students 5000 --sessions 40 --intensity 40
+```
+
+O script mede só a fase de cálculo, com pool de processos e pool de threads em 2, 4 e 8 workers, imprime a tabela e grava um CSV. `--intensity` repete a conta de cada aluno. Um semestre real tem poucas distâncias, e a repetição faz o tempo de CPU aparecer acima do custo de criar os processos.
 
 ## Tecnologias
 
@@ -93,9 +117,17 @@ O worker com `-B` também liga o agendador: fecha chamadas vencidas e limpa foto
 
 ### Executáveis
 
-O `uv run` continua sendo o jeito de desenvolver. Além dele, a API e o worker podem ser compilados em dois executáveis Linux, com o Nuitka. PostgreSQL, Redis e o `.env` ficam de fora: os binários leem o `.env` da pasta em que são executados e se conectam ao banco e ao Redis que já estiverem no ar.
+O `uv run` continua sendo o jeito de desenvolver. Para subir a API e o worker sem o ambiente Python instalado na máquina de destino, o Nuitka compila dois pontos de entrada em binários Linux de arquivo único.
 
-A compilação pede gcc, os cabeçalhos do Python 3.12 e o patchelf. Se o patchelf não estiver instalado, o script baixa uma cópia local em `.tools/`. Ela usa um job por vez, para caber numa máquina com pouca memória, e demora.
+O `src/run_api.py` vira `dist/locus-api`. Ele sobe o Uvicorn com a aplicação FastAPI. O endereço vem de `HOST` (padrão `0.0.0.0`) e a porta de `PORT` (padrão `8000`).
+
+O `src/run_worker.py` vira `dist/locus-worker`. Ele sobe o worker do Celery. Sem argumentos, também liga o agendador (`-B`, log em `info`): fecha chamadas vencidas e limpa fotos de evidência que ficaram pendentes.
+
+A compilação embute o código da API, os templates de e-mail e as bibliotecas que o processo carrega pelo nome, entre elas o driver do PostgreSQL, o cliente do Redis e o hash de senha. PostgreSQL, Redis e o `.env` ficam de fora. O binário lê o `.env` da pasta em que é executado e se conecta ao banco e ao Redis que já estiverem no ar.
+
+O modo é um arquivo só. A compilação usa um job por vez e o modo de pouca memória, para caber numa máquina limitada. No Linux o Nuitka precisa do patchelf para ajustar o caminho das bibliotecas. Se ele não estiver instalado, o script baixa uma cópia em `.tools/`. Avisos de `Duplicate data file` significam que um arquivo de dados já tinha sido incluído. O Nuitka ignora a cópia repetida e segue. O executável gerado neste Linux pede glibc 2.38 ou mais recente. Um `.exe` de Windows tem de ser compilado no Windows, com o mesmo script.
+
+A compilação pede gcc e os cabeçalhos do Python 3.12, e demora.
 
 ```bash
 uv run python scripts/build_executables.py
@@ -116,8 +148,6 @@ Os arquivos saem em `dist/locus-api` e `dist/locus-worker`. Rode os dois a parti
 ```
 
 O worker já sobe com o agendador. Na primeira execução ele grava `celerybeat-schedule.db` na pasta atual, para lembrar a última vez que cada tarefa periódica rodou. Esse arquivo não entra no Git.
-
-Durante a compilação, avisos de `Duplicate data file` significam que um arquivo de dados já tinha sido incluído. O Nuitka ignora a cópia repetida e segue. O executável gerado neste Linux pede glibc 2.38 ou mais recente. Um `.exe` de Windows tem de ser compilado no Windows, com o mesmo script.
 
 Testes e benchmark do relatório:
 
