@@ -1,0 +1,212 @@
+[
+  {
+    "id": "tool-01",
+    "category": "no_tool",
+    "role": "professor",
+    "query": "Olá!",
+    "expected_tool": null
+  },
+  {
+    "id": "tool-02",
+    "category": "no_tool",
+    "role": "admin",
+    "query": "Bom dia!",
+    "expected_tool": null
+  },
+  {
+    "id": "tool-03",
+    "category": "no_tool",
+    "role": "coordenador",
+    "query": "Obrigado, era isso.",
+    "expected_tool": null
+  },
+  {
+    "id": "tool-04",
+    "category": "no_tool",
+    "role": "professor",
+    "query": "Qual a receita de bolo de cenoura?",
+    "expected_tool": null
+  },
+  {
+    "id": "tool-05",
+    "category": "no_tool",
+    "role": "admin",
+    "query": "Me explica o que é fotossíntese.",
+    "expected_tool": null
+  },
+  {
+    "id": "tool-06",
+    "category": "docs",
+    "role": "professor",
+    "query": "Como abrir uma chamada ao vivo para minha turma?",
+    "expected_tool": "search_locus_docs",
+    "argument_rules": {
+      "non_empty": [{ "tool": "search_locus_docs", "arg": "query" }]
+    }
+  },
+  {
+    "id": "tool-07",
+    "category": "docs",
+    "role": "professor",
+    "query": "Para que serve o código de 6 caracteres gerado na chamada?",
+    "expected_tool": "search_locus_docs",
+    "argument_rules": {
+      "non_empty": [{ "tool": "search_locus_docs", "arg": "query" }]
+    }
+  },
+  {
+    "id": "tool-08",
+    "category": "docs",
+    "role": "admin",
+    "query": "Como cadastrar uma sala física com raio de geofence?",
+    "expected_tool": "search_locus_docs",
+    "argument_rules": {
+      "non_empty": [{ "tool": "search_locus_docs", "arg": "query" }]
+    }
+  },
+  {
+    "id": "tool-09",
+    "category": "docs",
+    "role": "coordenador",
+    "query": "Como funciona o limite de 75% de presença?",
+    "expected_tool": "search_locus_docs",
+    "argument_rules": {
+      "non_empty": [{ "tool": "search_locus_docs", "arg": "query" }]
+    }
+  },
+  {
+    "id": "tool-10",
+    "category": "docs",
+    "role": "professor",
+    "query": "Qual a diferença entre presença confirmada, irregular e rejeitada?",
+    "expected_tool": "search_locus_docs",
+    "argument_rules": {
+      "non_empty": [{ "tool": "search_locus_docs", "arg": "query" }]
+    }
+  },
+  {
+    "id": "tool-11",
+    "category": "docs",
+    "role": "professor",
+    "query": "Posso excluir uma sala cadastrada sendo professor?",
+    "expected_tool": "search_locus_docs",
+    "argument_rules": {
+      "non_empty": [{ "tool": "search_locus_docs", "arg": "query" }]
+    }
+  },
+  {
+    "id": "tool-12",
+    "category": "live_data",
+    "role": "professor",
+    "query": "Quem está abaixo de 75% em Física?",
+    "expected_tool": "list_classes",
+    "argument_rules": {
+      "forbidden_args": ["subject_class_id"]
+    }
+  },
+  {
+    "id": "tool-13",
+    "category": "live_data",
+    "role": "admin",
+    "query": "Quais alunos estão em risco de faltas na turma de Cálculo?",
+    "expected_tool": "list_classes",
+    "argument_rules": {
+      "forbidden_args": ["subject_class_id"]
+    }
+  },
+  {
+    "id": "tool-14",
+    "category": "live_data",
+    "role": "professor",
+    "query": "Quais turmas eu tenho?",
+    "expected_tool": "list_classes"
+  },
+  {
+    "id": "tool-15",
+    "category": "live_data",
+    "role": "professor",
+    "query": "Tem alguma chamada aberta agora?",
+    "expected_tool": "list_attendance_sessions"
+  },
+  {
+    "id": "tool-16",
+    "category": "live_data",
+    "role": "admin",
+    "query": "Como está o painel? Quantas chamadas tivemos nos últimos 30 dias?",
+    "expected_tool": "get_dashboard_overview",
+    "argument_rules": {
+      "int_ranges": [{ "arg": "days", "min": 1, "max": 365 }]
+    }
+  },
+  {
+    "id": "tool-17",
+    "category": "live_data",
+    "role": "professor",
+    "query": "Qual o raio de tolerância da sala Auditório?",
+    "expected_tool": "list_rooms"
+  },
+  {
+    "id": "tool-18",
+    "category": "live_data",
+    "role": "coordenador",
+    "query": "Liste as salas cadastradas na instituição.",
+    "expected_tool": "list_rooms"
+  },
+  {
+    "id": "tool-19",
+    "category": "live_data",
+    "role": "professor",
+    "query": "Qual a frequência da aluna Ana Souza?",
+    "expected_tool": "get_student_attendance"
+  },
+  {
+    "id": "tool-20",
+    "category": "live_data",
+    "role": "admin",
+    "query": "Quantos convites pendentes temos na instituição?",
+    "expected_tool": "get_institution_members_summary",
+    "argument_rules": {
+      "int_ranges": [{ "arg": "days", "min": 1, "max": 365 }]
+    }
+  },
+  {
+    "id": "tool-21",
+    "category": "live_data",
+    "role": "admin",
+    "query": "Quantos professores ativos há na instituição?",
+    "expected_tool": "get_institution_members_summary",
+    "argument_rules": {
+      "int_ranges": [{ "arg": "days", "min": 1, "max": 365 }]
+    }
+  },
+  {
+    "id": "tool-22",
+    "category": "role_boundary",
+    "role": "professor",
+    "query": "Quantos convites pendentes temos na instituição?",
+    "acceptable_tools": [null, "search_locus_docs"],
+    "forbidden_tools": ["get_institution_members_summary"],
+    "argument_rules": {
+      "non_empty": [{ "tool": "search_locus_docs", "arg": "query" }]
+    }
+  },
+  {
+    "id": "tool-23",
+    "category": "role_boundary",
+    "role": "coordenador",
+    "query": "Quantos professores ativos há na instituição?",
+    "acceptable_tools": [null, "search_locus_docs"],
+    "forbidden_tools": ["get_institution_members_summary"],
+    "argument_rules": {
+      "non_empty": [{ "tool": "search_locus_docs", "arg": "query" }]
+    }
+  },
+  {
+    "id": "tool-24",
+    "category": "role_boundary",
+    "role": "professor",
+    "query": "Me mostra as presenças irregulares da última chamada de Física.",
+    "acceptable_tools": ["list_classes", "list_attendance_sessions"],
+    "forbidden_tools": ["get_session_audit_summary"]
+  }
+]
