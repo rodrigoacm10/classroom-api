@@ -6,6 +6,17 @@ from modules.assistant.domain.repositories.knowledge_repository import Knowledge
 from modules.assistant.domain.services.embedding_provider import EmbeddingProvider
 from shared.enums.user_role import UserRole
 
+MIN_VECTOR_SIMILARITY = 0.5
+
+
+def _above_similarity(
+    chunks: list[RetrievedChunk],
+    *,
+    minimum: float,
+) -> list[RetrievedChunk]:
+    """Descarta vizinhos vetoriais abaixo do piso. O score aqui é cosseno, não o do RRF."""
+    return [chunk for chunk in chunks if chunk.score >= minimum]
+
 
 def reciprocal_rank_fusion(
     ranked_lists: list[list[RetrievedChunk]],
@@ -53,10 +64,12 @@ class RetrieveKnowledgeUseCase:
         knowledge_repo: KnowledgeRepository,
         embedding_provider: EmbeddingProvider,
         rrf_k: int = 60,
+        min_similarity: float = MIN_VECTOR_SIMILARITY,
     ) -> None:
         self._knowledge_repo = knowledge_repo
         self._embedding_provider = embedding_provider
         self._rrf_k = rrf_k
+        self._min_similarity = min_similarity
 
     async def execute(self, data: RetrieveKnowledgeInput) -> list[RetrievedChunk]:
         cleaned_query = data.query.strip()
@@ -65,10 +78,13 @@ class RetrieveKnowledgeUseCase:
 
         query_embedding = await self._embedding_provider.embed_query(cleaned_query)
 
-        vector_results = await self._knowledge_repo.vector_search(
-            query_embedding=query_embedding,
-            user_role=data.user_role,
-            limit=data.candidate_limit,
+        vector_results = _above_similarity(
+            await self._knowledge_repo.vector_search(
+                query_embedding=query_embedding,
+                user_role=data.user_role,
+                limit=data.candidate_limit,
+            ),
+            minimum=self._min_similarity,
         )
         fts_results = await self._knowledge_repo.full_text_search(
             query_text=cleaned_query,
