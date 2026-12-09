@@ -3,6 +3,9 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
+from opentelemetry.trace import Span, Status, StatusCode
+
+from infra.telemetry import get_tracer
 from modules.assistant.domain.tools import (
     ADMIN_ONLY_TOOL_NAMES,
     GET_CLASS_ATTENDANCE_REPORT_TOOL_NAME,
@@ -162,13 +165,29 @@ class AssistantToolExecutor:
         arguments: dict[str, Any],
     ) -> str:
         """Executa uma ferramenta operacional retornando texto formatado em pt-BR."""
+        with get_tracer().start_as_current_span("assistant.tool") as span:
+            span.set_attribute("locus.tool.name", tool_name)
+            return await self._execute_recorded(
+                span, ctx=ctx, tool_name=tool_name, arguments=arguments
+            )
+
+    async def _execute_recorded(
+        self,
+        span: Span,
+        *,
+        ctx: ToolExecutionContext,
+        tool_name: str,
+        arguments: dict[str, Any],
+    ) -> str:
         if ctx.user_role not in _STAFF_ROLES:
+            span.set_attribute("locus.tool.outcome", "denied")
             return (
                 "Acesso negado: esta consulta é restrita a administradores, "
                 "coordenadores e professores."
             )
 
         if tool_name in ADMIN_ONLY_TOOL_NAMES and ctx.user_role != UserRole.ADMIN:
+            span.set_attribute("locus.tool.outcome", "denied")
             return (
                 "Acesso negado: esta consulta é restrita a administradores (ADMIN) da instituição."
             )
@@ -185,17 +204,23 @@ class AssistantToolExecutor:
         }
         handler = handlers.get(tool_name)
         if handler is None:
+            span.set_attribute("locus.tool.outcome", "unsupported")
             return f"Ferramenta '{tool_name}' não suportada."
 
         try:
-            return await handler(ctx, arguments)
+            result = await handler(ctx, arguments)
         except (
             ValueError,
             ResourceNotFoundException,
             ForbiddenException,
             BusinessRuleException,
         ) as exc:
+            span.record_exception(exc)
+            span.set_status(Status(StatusCode.ERROR))
+            span.set_attribute("locus.tool.outcome", "error")
             return str(exc)
+        span.set_attribute("locus.tool.outcome", "ok")
+        return result
 
     async def _assert_can_access_class(
         self,
