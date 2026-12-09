@@ -14,6 +14,7 @@ from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
 from config.settings import settings
+from infra.telemetry import setup_telemetry
 from modules.assistant.interface.router import router as assistant_router
 from modules.attendance.application.handlers.attendance_notification_handler import (
     register_attendance_event_handlers,
@@ -61,7 +62,13 @@ def create_event_dispatcher() -> EventDispatcher:
 async def lifespan(app: FastAPI):
     """Inicializa recursos da aplicação no startup."""
     app.state.event_dispatcher = create_event_dispatcher()
+    tracer_provider = setup_telemetry(
+        service_name=settings.otel_service_name,
+        otlp_endpoint=settings.otel_exporter_otlp_endpoint,
+    )
     yield
+    if tracer_provider is not None:
+        tracer_provider.shutdown()
 
 
 app = FastAPI(
