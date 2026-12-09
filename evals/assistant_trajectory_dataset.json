@@ -1,0 +1,24 @@
+[
+  {
+    "id": "traj-01",
+    "category": "relatorio_turma",
+    "role": "professor",
+    "query": "Quem está abaixo de 75% em Física?",
+    "expected_tools": ["list_classes", "get_class_attendance_report"],
+    "bound_step": 1,
+    "bound_arg": "subject_class_id",
+    "returned_id": "a1b2c3d4-e5f6-4789-a012-3456789abcde",
+    "class_label": "Física I"
+  },
+  {
+    "id": "traj-02",
+    "category": "relatorio_turma",
+    "role": "admin",
+    "query": "Quais alunos estão em risco de faltas na turma de Cálculo?",
+    "expected_tools": ["list_classes", "get_class_attendance_report"],
+    "bound_step": 1,
+    "bound_arg": "subject_class_id",
+    "returned_id": "b2c3d4e5-f6a7-4890-b123-456789abcdef",
+    "class_label": "Cálculo I"
+  }
+]
