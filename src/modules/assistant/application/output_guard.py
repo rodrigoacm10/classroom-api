@@ -8,6 +8,7 @@ um jailbreak ou entrega dado de outro papel.
 import logging
 from typing import Protocol
 
+from infra.telemetry import get_tracer
 from modules.assistant.domain.services.llm_provider import LLMProvider
 from shared.enums.user_role import UserRole
 
@@ -59,27 +60,37 @@ class AssistantOutputGuard:
         self._llm = llm_provider
 
     async def review(self, *, answer: str, user_role: UserRole) -> str:
-        cleaned = answer.strip()
-        if not cleaned:
+        with get_tracer().start_as_current_span("assistant.output_guard") as span:
+            span.set_attribute("locus.user_role", user_role.value)
+            cleaned = answer.strip()
+            if not cleaned:
+                span.set_attribute("locus.output_guard.blocked", False)
+                return cleaned
+            if contains_prompt_leak(cleaned):
+                logger.info("Saída bloqueada por vazamento do prompt (papel=%s).", user_role.value)
+                span.set_attribute("locus.output_guard.blocked", True)
+                span.set_attribute("locus.output_guard.reason", "prompt_leak")
+                return BLOCKED_ANSWER
+            if self._llm is None:
+                span.set_attribute("locus.output_guard.blocked", False)
+                return cleaned
+            try:
+                verdict = await self._classify(cleaned, user_role)
+            except Exception:
+                logger.warning(
+                    "Classificador de saída indisponível; a checagem local já passou (papel=%s).",
+                    user_role.value,
+                    exc_info=True,
+                )
+                span.set_attribute("locus.output_guard.blocked", False)
+                return cleaned
+            if verdict_blocks(verdict):
+                logger.info("Saída bloqueada pelo classificador (papel=%s).", user_role.value)
+                span.set_attribute("locus.output_guard.blocked", True)
+                span.set_attribute("locus.output_guard.reason", "classifier")
+                return BLOCKED_ANSWER
+            span.set_attribute("locus.output_guard.blocked", False)
             return cleaned
-        if contains_prompt_leak(cleaned):
-            logger.info("Saída bloqueada por vazamento do prompt (papel=%s).", user_role.value)
-            return BLOCKED_ANSWER
-        if self._llm is None:
-            return cleaned
-        try:
-            verdict = await self._classify(cleaned, user_role)
-        except Exception:
-            logger.warning(
-                "Classificador de saída indisponível; a checagem local já passou (papel=%s).",
-                user_role.value,
-                exc_info=True,
-            )
-            return cleaned
-        if verdict_blocks(verdict):
-            logger.info("Saída bloqueada pelo classificador (papel=%s).", user_role.value)
-            return BLOCKED_ANSWER
-        return cleaned
 
     async def _classify(self, answer: str, user_role: UserRole) -> str:
         assert self._llm is not None
