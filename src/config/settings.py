@@ -139,6 +139,10 @@ class Settings(BaseSettings):
     gemini_embedding_model: str = "gemini-embedding-001"
     assistant_rate_limit: str = "20/minute"
 
+    # OpenTelemetry. Vazio desliga o export; a API sobe sem Jaeger.
+    otel_service_name: str = "classroom-api"
+    otel_exporter_otlp_endpoint: str = ""
+
     @property
     def effective_celery_broker(self) -> str:
         return self.celery_broker_url or self.redis_url
