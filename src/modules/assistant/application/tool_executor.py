@@ -82,6 +82,8 @@ from shared.exceptions import (
 )
 from shared.pagination import PaginationParams
 
+_STAFF_ROLES = frozenset({UserRole.ADMIN, UserRole.COORDENADOR, UserRole.PROFESSOR})
+
 _ROSTER_STATUS_ALIASES: dict[str, str] = {
     "PRESENTE": "PRESENTE",
     "REGULAR": "PRESENTE",
@@ -160,6 +162,12 @@ class AssistantToolExecutor:
         arguments: dict[str, Any],
     ) -> str:
         """Executa uma ferramenta operacional retornando texto formatado em pt-BR."""
+        if ctx.user_role not in _STAFF_ROLES:
+            return (
+                "Acesso negado: esta consulta é restrita a administradores, "
+                "coordenadores e professores."
+            )
+
         if tool_name in ADMIN_ONLY_TOOL_NAMES and ctx.user_role != UserRole.ADMIN:
             return (
                 "Acesso negado: esta consulta é restrita a administradores (ADMIN) da instituição."
@@ -181,7 +189,12 @@ class AssistantToolExecutor:
 
         try:
             return await handler(ctx, arguments)
-        except (ValueError, ResourceNotFoundException, ForbiddenException, BusinessRuleException) as exc:
+        except (
+            ValueError,
+            ResourceNotFoundException,
+            ForbiddenException,
+            BusinessRuleException,
+        ) as exc:
             return str(exc)
 
     async def _assert_can_access_class(
@@ -492,9 +505,7 @@ class AssistantToolExecutor:
             )
             lines.append(f"  • {item.student_name}: {bucket}{distance_info}")
         if len(filtered) > len(shown):
-            lines.append(
-                f"(Lista truncada em {len(shown)} de {len(filtered)} alunos.)"
-            )
+            lines.append(f"(Lista truncada em {len(shown)} de {len(filtered)} alunos.)")
         return "\n".join(lines)
 
     async def _handle_student_attendance(
@@ -583,9 +594,7 @@ class AssistantToolExecutor:
                 search=search,
             )
         )
-        metrics = await self._get_room_metrics.execute(
-            GetRoomMetricsInput(tenant_id=ctx.tenant_id)
-        )
+        metrics = await self._get_room_metrics.execute(GetRoomMetricsInput(tenant_id=ctx.tenant_id))
 
         lines = [
             f"Salas cadastradas (/dashboard/salas) — total na instituição: {metrics.total_rooms}, "
@@ -656,9 +665,7 @@ class AssistantToolExecutor:
     def _parse_session_status(raw: str) -> SessionStatus:
         parsed = _SESSION_STATUS_ALIASES.get(raw.strip().upper())
         if parsed is None:
-            raise ValueError(
-                f"Status de sessão inválido: '{raw}'. Use OPEN, CLOSED ou CANCELLED."
-            )
+            raise ValueError(f"Status de sessão inválido: '{raw}'. Use OPEN, CLOSED ou CANCELLED.")
         return parsed
 
     @staticmethod
@@ -708,4 +715,3 @@ class AssistantToolExecutor:
     def _fmt_pct(rate: float) -> str:
         pct = rate * 100 if rate <= 1.0 else rate
         return f"{pct:.1f}%"
-
