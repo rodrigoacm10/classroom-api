@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from uuid import UUID
 
+from infra.telemetry import get_tracer
 from modules.assistant.domain.entities.knowledge_chunk import RetrievedChunk
 from modules.assistant.domain.repositories.knowledge_repository import KnowledgeRepository
 from modules.assistant.domain.services.embedding_provider import EmbeddingProvider
@@ -72,28 +73,42 @@ class RetrieveKnowledgeUseCase:
         self._min_similarity = min_similarity
 
     async def execute(self, data: RetrieveKnowledgeInput) -> list[RetrievedChunk]:
-        cleaned_query = data.query.strip()
-        if not cleaned_query:
-            return []
+        with get_tracer().start_as_current_span("retrieve_knowledge") as span:
+            cleaned_query = data.query.strip()
+            span.set_attribute("locus.query", cleaned_query)
+            span.set_attribute("locus.user_role", data.user_role.value)
+            if not cleaned_query:
+                span.set_attribute("locus.fused_hits", 0)
+                return []
 
-        query_embedding = await self._embedding_provider.embed_query(cleaned_query)
+            with get_tracer().start_as_current_span("embed_query"):
+                query_embedding = await self._embedding_provider.embed_query(cleaned_query)
 
-        vector_results = _above_similarity(
-            await self._knowledge_repo.vector_search(
-                query_embedding=query_embedding,
-                user_role=data.user_role,
-                limit=data.candidate_limit,
-            ),
-            minimum=self._min_similarity,
-        )
-        fts_results = await self._knowledge_repo.full_text_search(
-            query_text=cleaned_query,
-            user_role=data.user_role,
-            limit=data.candidate_limit,
-        )
+            with get_tracer().start_as_current_span("vector_search"):
+                vector_results = _above_similarity(
+                    await self._knowledge_repo.vector_search(
+                        query_embedding=query_embedding,
+                        user_role=data.user_role,
+                        limit=data.candidate_limit,
+                    ),
+                    minimum=self._min_similarity,
+                )
+            with get_tracer().start_as_current_span("full_text_search"):
+                fts_results = await self._knowledge_repo.full_text_search(
+                    query_text=cleaned_query,
+                    user_role=data.user_role,
+                    limit=data.candidate_limit,
+                )
 
-        return reciprocal_rank_fusion(
-            [vector_results, fts_results],
-            k=self._rrf_k,
-            limit=data.top_k,
-        )
+            fused = reciprocal_rank_fusion(
+                [vector_results, fts_results],
+                k=self._rrf_k,
+                limit=data.top_k,
+            )
+            span.set_attribute("locus.vector_hits", len(vector_results))
+            span.set_attribute("locus.fts_hits", len(fts_results))
+            span.set_attribute("locus.fused_hits", len(fused))
+            if fused:
+                span.set_attribute("locus.chunk_ids", [str(chunk.chunk_id) for chunk in fused])
+                span.set_attribute("locus.scores", [chunk.score for chunk in fused])
+            return fused
