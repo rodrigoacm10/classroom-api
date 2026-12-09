@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from config.settings import settings
 from infra.database.session import get_db
+from modules.assistant.application.output_guard import AssistantOutputGuard
 from modules.assistant.application.tool_executor import AssistantToolExecutor
 from modules.assistant.application.use_cases.conversation.create_conversation import (
     CreateConversationInput,
@@ -337,6 +338,7 @@ async def send_message(
         llm_provider=llm_provider,
         summarize_conversation_use_case=summarize_uc,
         tool_executor=_build_tool_executor(db),
+        output_guard=AssistantOutputGuard(llm_provider=llm_provider),
     )
 
     event_stream = await use_case.execute(

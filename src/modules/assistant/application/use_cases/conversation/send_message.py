@@ -5,9 +5,11 @@ from dataclasses import dataclass
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
+from modules.assistant.application.output_guard import AssistantOutputGuard, OutputGuard
 from modules.assistant.application.prompts import (
     build_system_prompt,
     build_untrusted_context_message,
+    wrap_untrusted_content,
 )
 from modules.assistant.application.tool_executor import (
     AssistantToolExecutor,
@@ -63,7 +65,7 @@ class SendMessageInput:
 class AssistantSSEEvent:
     """Evento de streaming (SSE) emitido pelo SendMessageUseCase."""
 
-    event: Literal["status", "delta", "done", "error"]
+    event: Literal["status", "delta", "replace", "done", "error"]
     data: dict[str, Any]
 
 
@@ -78,6 +80,7 @@ class SendMessageUseCase:
         llm_provider: LLMProvider,
         summarize_conversation_use_case: SummarizeConversationUseCase,
         tool_executor: AssistantToolExecutor | None = None,
+        output_guard: OutputGuard | None = None,
         history_window: int = DEFAULT_HISTORY_WINDOW,
         max_tool_iterations: int = MAX_TOOL_ITERATIONS,
     ) -> None:
@@ -86,6 +89,7 @@ class SendMessageUseCase:
         self._llm_provider = llm_provider
         self._tool_executor = tool_executor
         self._summarize_conversation = summarize_conversation_use_case
+        self._output_guard = output_guard or AssistantOutputGuard()
         self._history_window = history_window
         self._max_tool_iterations = max_tool_iterations
 
@@ -267,7 +271,7 @@ class SendMessageUseCase:
                         {
                             "role": "tool",
                             "name": tc.name,
-                            "content": tool_output,
+                            "content": wrap_untrusted_content(tool_output),
                         }
                     )
 
@@ -297,6 +301,11 @@ class SendMessageUseCase:
 
         latency_ms = int((time.perf_counter() - start_perf) * 1000)
         final_content = "".join(accumulated_text).strip()
+        guarded = await self._output_guard.review(answer=final_content, user_role=data.user_role)
+        if guarded != final_content:
+            final_content = guarded
+            citations_by_key.clear()
+            yield AssistantSSEEvent(event="replace", data={"text": final_content})
         sources_payload = [
             {
                 "doc_slug": citation.doc_slug,
