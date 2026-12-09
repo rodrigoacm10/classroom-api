@@ -5,7 +5,10 @@ from typing import Any
 
 from google import genai
 from google.genai import errors, types
+from opentelemetry import trace
+from opentelemetry.trace import Status, StatusCode
 
+from infra.telemetry import get_tracer
 from modules.assistant.domain.entities.llm_events import LLMStreamEvent, ToolCallRequest
 
 logger = logging.getLogger(__name__)
@@ -43,6 +46,33 @@ class GeminiLLMProvider:
         return self._model
 
     async def stream_turn(
+        self,
+        *,
+        system_prompt: str,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]],
+    ) -> AsyncIterator[LLMStreamEvent]:
+        with get_tracer().start_as_current_span("gemini.stream_turn") as span:
+            try:
+                async for event in self._stream_turn_body(
+                    system_prompt=system_prompt,
+                    messages=messages,
+                    tools=tools,
+                ):
+                    if event.kind == "usage":
+                        if event.tokens_in is not None:
+                            span.set_attribute("gen_ai.usage.input_tokens", event.tokens_in)
+                        if event.tokens_out is not None:
+                            span.set_attribute("gen_ai.usage.output_tokens", event.tokens_out)
+                    yield event
+            except Exception as exc:
+                span.record_exception(exc)
+                span.set_status(Status(StatusCode.ERROR))
+                span.set_attribute("gen_ai.request.model", self._model)
+                raise
+            span.set_attribute("gen_ai.request.model", self._model)
+
+    async def _stream_turn_body(
         self,
         *,
         system_prompt: str,
@@ -132,6 +162,16 @@ class GeminiLLMProvider:
 
                     if is_retryable and attempt < MAX_ATTEMPTS_PER_MODEL:
                         delay = BASE_RETRY_DELAY_SECONDS * attempt
+                        trace.get_current_span().add_event(
+                            "gemini.retry",
+                            {
+                                "model": candidate_model,
+                                "attempt": attempt,
+                                "status_code": int(status_code)
+                                if isinstance(status_code, int)
+                                else 0,
+                            },
+                        )
                         logger.warning(
                             "Gemini '%s' retornou %s (tentativa %d/%d); aguardando %.1fs...",
                             candidate_model,
