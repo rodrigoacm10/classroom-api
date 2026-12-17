@@ -510,4 +510,7 @@ async def seed():
 
 
 if __name__ == "__main__":
+    # No Windows o loop padrão é ProactorEventLoop, e o psycopg assíncrono não conecta nele.
+    if sys.platform == "win32":
+        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
     asyncio.run(seed())
