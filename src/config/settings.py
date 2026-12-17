@@ -102,6 +102,12 @@ class Settings(BaseSettings):
         return f"{prefix}@{domain}" if domain else "onboarding@resend.dev"
 
     frontend_url: str = "http://localhost:3000"  # URL base do frontend para montar links de aceite
+    mcp_public_base_url: str = "http://127.0.0.1:8000"
+    # Clientes OAuth do MCP são registro aberto. O TTL esvazia o Redis; o teto segura uma rajada.
+    mcp_oauth_client_ttl_seconds: int = 30 * 24 * 60 * 60
+    mcp_oauth_client_cap: int = 1000
+    mcp_oauth_login_rate_limit: str = "5/minute"
+    mcp_oauth_register_rate_limit: str = "10/minute"
     invite_expire_hours: int = 72  # Tempo de expiração do convite em horas
     password_reset_expire_minutes: int = (
         15  # Tempo de expiração do código de recuperação em minutos
