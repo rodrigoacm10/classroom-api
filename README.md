@@ -96,7 +96,7 @@ docker compose up -d
 uv run alembic upgrade head
 ```
 
-O Compose sobe PostgreSQL com PostGIS na porta 5432 e Redis na porta 6379. O `.env.example` já aponta para esse banco local. Troque `JWT_SECRET`. E-mail, Firebase e Cloudflare R2 só são necessários para convite, aviso de chamada e foto. Sem essas chaves, login, turmas e chamada no painel seguem funcionando.
+O Compose sobe PostgreSQL com PostGIS na porta 5432, Redis na porta 6379 e o Jaeger na porta 16686. A tela dos traces fica em http://localhost:16686. Para a API enviar os spans, `OTEL_EXPORTER_OTLP_ENDPOINT` no `.env` precisa ser `http://localhost:4318`. Vazio desliga o export. O `.env.example` já aponta para esse banco local. Troque `JWT_SECRET`. E-mail, Firebase e Cloudflare R2 só são necessários para convite, aviso de chamada e foto. Sem essas chaves, login, turmas e chamada no painel seguem funcionando.
 
 Dados de demonstração, se quiser o painel preenchido:
 

@@ -103,6 +103,20 @@ class TestAssistantToolExecutor:
         mocks["get_members_metrics"].execute.assert_not_awaited()
         mocks["get_tenant_invites_metrics"].execute.assert_not_awaited()
 
+    async def test_rejects_student_before_any_operational_tool(self) -> None:
+        executor, mocks = _build_executor()
+        ctx = ToolExecutionContext(tenant_id=uuid4(), user_id=uuid4(), user_role=UserRole.ALUNO)
+
+        result = await executor.execute(
+            ctx=ctx,
+            tool_name=LIST_ROOMS_TOOL_NAME,
+            arguments={},
+        )
+
+        assert "Acesso negado" in result
+        mocks["list_rooms"].execute.assert_not_awaited()
+        mocks["get_room_metrics"].execute.assert_not_awaited()
+
     async def test_admin_can_query_institution_members_and_invites_summary(self) -> None:
         executor, mocks = _build_executor()
         ctx = ToolExecutionContext(tenant_id=uuid4(), user_id=uuid4(), user_role=UserRole.ADMIN)
@@ -137,9 +151,7 @@ class TestAssistantToolExecutor:
 
     async def test_dashboard_overview_combines_dashboard_and_attendance_metrics(self) -> None:
         executor, mocks = _build_executor()
-        ctx = ToolExecutionContext(
-            tenant_id=uuid4(), user_id=uuid4(), user_role=UserRole.PROFESSOR
-        )
+        ctx = ToolExecutionContext(tenant_id=uuid4(), user_id=uuid4(), user_role=UserRole.PROFESSOR)
 
         mocks["get_dashboard_metrics"].execute.return_value = DashboardMetrics(
             total_classes=3,
@@ -379,10 +391,46 @@ class TestAssistantToolExecutor:
             status=SessionStatus.CLOSED,
         )
         mocks["list_session_roster"].execute.return_value = [
-            SessionRosterItem(uuid4(), "Ana Presente", uuid4(), uuid4(), datetime.now(UTC), 5.0, True, RecordStatus.REGULAR),
-            SessionRosterItem(uuid4(), "Bruno Aprovado", uuid4(), uuid4(), datetime.now(UTC), 60.0, False, RecordStatus.APPROVED),
-            SessionRosterItem(uuid4(), "Carla Irregular", uuid4(), uuid4(), datetime.now(UTC), 120.5, False, RecordStatus.IRREGULAR),
-            SessionRosterItem(uuid4(), "Diego Rejeitado", uuid4(), uuid4(), datetime.now(UTC), 300.0, False, RecordStatus.REJECTED),
+            SessionRosterItem(
+                uuid4(),
+                "Ana Presente",
+                uuid4(),
+                uuid4(),
+                datetime.now(UTC),
+                5.0,
+                True,
+                RecordStatus.REGULAR,
+            ),
+            SessionRosterItem(
+                uuid4(),
+                "Bruno Aprovado",
+                uuid4(),
+                uuid4(),
+                datetime.now(UTC),
+                60.0,
+                False,
+                RecordStatus.APPROVED,
+            ),
+            SessionRosterItem(
+                uuid4(),
+                "Carla Irregular",
+                uuid4(),
+                uuid4(),
+                datetime.now(UTC),
+                120.5,
+                False,
+                RecordStatus.IRREGULAR,
+            ),
+            SessionRosterItem(
+                uuid4(),
+                "Diego Rejeitado",
+                uuid4(),
+                uuid4(),
+                datetime.now(UTC),
+                300.0,
+                False,
+                RecordStatus.REJECTED,
+            ),
             SessionRosterItem(uuid4(), "Eva Ausente", uuid4(), None, None, None, None, None),
         ]
 
@@ -476,9 +524,7 @@ class TestAssistantToolExecutor:
     async def test_list_rooms_formats_geofence_radius_and_metrics(self) -> None:
         executor, mocks = _build_executor()
         tenant_id = uuid4()
-        ctx = ToolExecutionContext(
-            tenant_id=tenant_id, user_id=uuid4(), user_role=UserRole.ADMIN
-        )
+        ctx = ToolExecutionContext(tenant_id=tenant_id, user_id=uuid4(), user_role=UserRole.ADMIN)
 
         mocks["list_rooms"].execute.return_value = Page(
             items=[
