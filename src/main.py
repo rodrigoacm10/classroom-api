@@ -15,6 +15,7 @@ from slowapi.errors import RateLimitExceeded
 
 from config.settings import settings
 from infra.telemetry import setup_telemetry
+from mcp_server.http_app import build_mcp_http_app
 from modules.assistant.interface.router import router as assistant_router
 from modules.attendance.application.handlers.attendance_notification_handler import (
     register_attendance_event_handlers,
@@ -58,6 +59,9 @@ def create_event_dispatcher() -> EventDispatcher:
     return dispatcher
 
 
+mcp_http_app = build_mcp_http_app()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Inicializa recursos da aplicação no startup."""
@@ -66,7 +70,8 @@ async def lifespan(app: FastAPI):
         service_name=settings.otel_service_name,
         otlp_endpoint=settings.otel_exporter_otlp_endpoint,
     )
-    yield
+    async with mcp_http_app.router.lifespan_context(mcp_http_app):
+        yield
     if tracer_provider is not None:
         tracer_provider.shutdown()
 
@@ -132,3 +137,6 @@ app.include_router(assistant_router)
 @app.get("/")
 def root() -> dict[str, str]:
     return {"message": "API is running"}
+
+
+app.mount("/", mcp_http_app)
