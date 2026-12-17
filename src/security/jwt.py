@@ -13,6 +13,8 @@ def create_access_token(
     tenant_id: UUID | None = None,
     role: str | None = None,
     expire_minutes: int | None = None,
+    resource: str | None = None,
+    client_id: str | None = None,
 ) -> str:
     """
     Gera um Access Token JWT.
@@ -32,6 +34,10 @@ def create_access_token(
         "iat": int(now.timestamp()),
         "exp": expire,
     }
+    if resource is not None:
+        payload["resource"] = resource
+    if client_id is not None:
+        payload["client_id"] = client_id
     return jwt.encode(payload, settings.jwt_secret, algorithm=ALGORITHM)
 
 
@@ -39,6 +45,8 @@ def create_refresh_token(
     user_id: UUID,
     tenant_id: UUID | None = None,
     role: str | None = None,
+    resource: str | None = None,
+    client_id: str | None = None,
 ) -> str:
     """
     Gera um Refresh Token de longa duração (ex: 7 dias).
@@ -57,6 +65,10 @@ def create_refresh_token(
         "iat": int(now.timestamp()),
         "exp": expire,
     }
+    if resource is not None:
+        payload["resource"] = resource
+    if client_id is not None:
+        payload["client_id"] = client_id
     return jwt.encode(payload, settings.jwt_secret, algorithm=ALGORITHM)
 
 
