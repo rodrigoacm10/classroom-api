@@ -19,7 +19,10 @@ depends_on: Union[str, Sequence[str], None] = None
 
 def upgrade() -> None:
     """Upgrade schema."""
-    op.execute("ALTER TYPE session_status ADD VALUE IF NOT EXISTS 'cancelled'")
+    # PostgreSQL só permite usar um valor novo de enum depois do commit.
+    # O índice de frequência filtra por 'cancelled' numa migration posterior.
+    with op.get_context().autocommit_block():
+        op.execute("ALTER TYPE session_status ADD VALUE IF NOT EXISTS 'cancelled'")
 
 
 def downgrade() -> None:
