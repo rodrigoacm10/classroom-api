@@ -131,6 +131,27 @@ class Settings(BaseSettings):
     cloudflare_r2_bucket_name: str = "classroom-evidence"
     cloudflare_r2_public_url: str = ""  # Ex: https://pub-XXXX.r2.dev
 
+    # AWS (ou LocalStack). Vazio mantém o JWT_SECRET do .env.
+    aws_endpoint_url: str = ""  # http://localhost:4566 no LocalStack; vazio = AWS real
+    aws_region: str = "us-east-1"
+    aws_access_key_id: str = ""  # Vazio = o boto3 procura a credencial sozinho
+    aws_secret_access_key: str = ""
+    jwt_secret_id: str = ""  # Preenchido, o JWT_SECRET vem do Secrets Manager
+
+    @model_validator(mode="after")
+    def _load_jwt_secret(self) -> "Settings":
+        if self.jwt_secret_id:
+            from infra.aws import secrets
+
+            self.jwt_secret = secrets.read_secret(
+                self.jwt_secret_id,
+                region=self.aws_region,
+                endpoint_url=self.aws_endpoint_url,
+                access_key_id=self.aws_access_key_id,
+                secret_access_key=self.aws_secret_access_key,
+            )
+        return self
+
     # Limpeza de uploads de evidência: tempo máximo que uma foto pode ficar `pending`
     # (enviada, mas sem confirmação de presença) antes de ser apagada do storage.
     evidence_upload_ttl_minutes: int = 120
