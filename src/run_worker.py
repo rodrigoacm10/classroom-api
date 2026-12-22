@@ -25,6 +25,7 @@ import celery.worker.consumer.delayed_delivery as celery_delayed_delivery
 import celery.worker.request as celery_worker_request
 import celery.worker.strategy as celery_worker_strategy
 import kombu.transport.redis as kombu_redis
+import kombu.transport.SQS as kombu_sqs
 import pwdlib.hashers.argon2 as argon2_hasher
 import sqlalchemy.dialects.postgresql.psycopg as sa_psycopg_dialect
 
@@ -60,6 +61,7 @@ _TASK_MODULES = (
     celery_worker_request,
     celery_worker_strategy,
     kombu_redis,
+    kombu_sqs,
     argon2_hasher,
     sa_psycopg_dialect,
 )

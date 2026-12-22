@@ -1,4 +1,5 @@
 from typing import Literal
+from urllib.parse import quote, urlsplit
 
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -131,6 +132,31 @@ class Settings(BaseSettings):
     cloudflare_r2_bucket_name: str = "classroom-evidence"
     cloudflare_r2_public_url: str = ""  # Ex: https://pub-XXXX.r2.dev
 
+    # AWS (ou LocalStack). Tudo vazio/r2 mantém R2, Redis e o JWT_SECRET do .env.
+    storage_provider: Literal["r2", "s3"] = "r2"
+    aws_endpoint_url: str = ""  # http://localhost:4566 no LocalStack; vazio = AWS real
+    aws_region: str = "us-east-1"
+    aws_access_key_id: str = ""  # Vazio = o boto3 procura a credencial sozinho
+    aws_secret_access_key: str = ""
+    s3_bucket_name: str = "classroom-evidence"
+    s3_public_url: str = ""  # Vazio = montada a partir do endpoint ou da região
+    sqs_queue_url: str = ""  # Preenchida, a fila do Celery sai do Redis e vai para o SQS
+    jwt_secret_id: str = ""  # Preenchido, o JWT_SECRET vem do Secrets Manager
+
+    @model_validator(mode="after")
+    def _load_jwt_secret(self) -> "Settings":
+        if self.jwt_secret_id:
+            from infra.aws import secrets
+
+            self.jwt_secret = secrets.read_secret(
+                self.jwt_secret_id,
+                region=self.aws_region,
+                endpoint_url=self.aws_endpoint_url,
+                access_key_id=self.aws_access_key_id,
+                secret_access_key=self.aws_secret_access_key,
+            )
+        return self
+
     # Limpeza de uploads de evidência: tempo máximo que uma foto pode ficar `pending`
     # (enviada, mas sem confirmação de presença) antes de ser apagada do storage.
     evidence_upload_ttl_minutes: int = 120
@@ -151,7 +177,18 @@ class Settings(BaseSettings):
 
     @property
     def effective_celery_broker(self) -> str:
+        if self.sqs_queue_url:
+            return self._sqs_broker_url()
         return self.celery_broker_url or self.redis_url
+
+    def _sqs_broker_url(self) -> str:
+        """sqs://chave:senha@host:porta. Sem endpoint, o kombu usa a AWS real."""
+        credentials = ""
+        if self.aws_access_key_id:
+            key = quote(self.aws_access_key_id, safe="")
+            secret = quote(self.aws_secret_access_key, safe="")
+            credentials = f"{key}:{secret}@"
+        return f"sqs://{credentials}{urlsplit(self.aws_endpoint_url).netloc}"
 
     @property
     def effective_celery_backend(self) -> str:

@@ -11,6 +11,7 @@ from celery.schedules import crontab
 from celery.signals import worker_init, worker_process_init
 
 from config.settings import settings
+from infra.tasks.sqs_broker import sqs_celery_config
 
 celery_app = Celery(
     "classroom_tasks",
@@ -43,6 +44,9 @@ celery_app.conf.update(
         },
     },
 )
+
+# Vazio quando SQS_QUEUE_URL não está preenchida (a fila continua no Redis).
+celery_app.conf.update(sqs_celery_config(settings))
 
 
 @worker_init.connect
