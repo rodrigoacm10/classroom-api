@@ -1,4 +1,5 @@
 from typing import Literal
+from urllib.parse import quote, urlsplit
 
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -139,6 +140,7 @@ class Settings(BaseSettings):
     aws_secret_access_key: str = ""
     s3_bucket_name: str = "classroom-evidence"
     s3_public_url: str = ""  # Vazio = montada a partir do endpoint ou da região
+    sqs_queue_url: str = ""  # Preenchida, a fila do Celery sai do Redis e vai para o SQS
     jwt_secret_id: str = ""  # Preenchido, o JWT_SECRET vem do Secrets Manager
 
     @model_validator(mode="after")
@@ -175,7 +177,18 @@ class Settings(BaseSettings):
 
     @property
     def effective_celery_broker(self) -> str:
+        if self.sqs_queue_url:
+            return self._sqs_broker_url()
         return self.celery_broker_url or self.redis_url
+
+    def _sqs_broker_url(self) -> str:
+        """sqs://chave:senha@host:porta. Sem endpoint, o kombu usa a AWS real."""
+        credentials = ""
+        if self.aws_access_key_id:
+            key = quote(self.aws_access_key_id, safe="")
+            secret = quote(self.aws_secret_access_key, safe="")
+            credentials = f"{key}:{secret}@"
+        return f"sqs://{credentials}{urlsplit(self.aws_endpoint_url).netloc}"
 
     @property
     def effective_celery_backend(self) -> str:
