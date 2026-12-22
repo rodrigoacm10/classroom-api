@@ -5,7 +5,7 @@ from celery import Task
 
 from config.settings import settings
 from infra.database.session import session_scope
-from infra.storage.r2_storage_service import R2StorageService
+from infra.storage.storage_factory import create_storage_service
 from infra.tasks.celery_app import celery_app
 from modules.attendance.application.handlers.attendance_notification_handler import (
     AttendancePushNotificationHandler,
@@ -83,7 +83,7 @@ def cleanup_expired_evidence_uploads_task() -> dict[str, int]:
         async with session_scope() as session:
             use_case = CleanupExpiredEvidenceUploadsUseCase(
                 upload_repo=EvidencePhotoUploadSQLAlchemyRepository(session),
-                storage_service=R2StorageService(),
+                storage_service=create_storage_service(),
             )
             return await use_case.execute(
                 CleanupExpiredEvidenceUploadsInput(ttl_minutes=settings.evidence_upload_ttl_minutes)
