@@ -250,7 +250,9 @@ class TestAttendanceRecordRouter:
 
         storage = FakeStorageService(url_from_key=True)
 
-        with patch("modules.attendance.interface.router.R2StorageService", return_value=storage):
+        with patch(
+            "modules.attendance.interface.router.create_storage_service", return_value=storage
+        ):
             upload_res = await client.post(
                 f"/subject-classes/{sc_id}/attendance-sessions/{session_id}/evidence-photo",
                 files={"photo": ("selfie.jpg", b"fake-jpeg-bytes", "image/jpeg")},
@@ -463,7 +465,9 @@ class TestAttendanceRecordRouter:
 
         storage = FakeStorageService(url_from_key=True)
 
-        with patch("modules.attendance.interface.router.R2StorageService", return_value=storage):
+        with patch(
+            "modules.attendance.interface.router.create_storage_service", return_value=storage
+        ):
             upload_res = await client.post(
                 f"/subject-classes/{sc_id}/attendance-sessions/{session_id}/evidence-photo",
                 files={"photo": ("selfie.jpg", b"fake-jpeg-bytes", "image/jpeg")},
