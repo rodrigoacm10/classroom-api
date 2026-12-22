@@ -131,11 +131,14 @@ class Settings(BaseSettings):
     cloudflare_r2_bucket_name: str = "classroom-evidence"
     cloudflare_r2_public_url: str = ""  # Ex: https://pub-XXXX.r2.dev
 
-    # AWS (ou LocalStack). Vazio mantém o JWT_SECRET do .env.
+    # AWS (ou LocalStack). Tudo vazio/r2 mantém R2, Redis e o JWT_SECRET do .env.
+    storage_provider: Literal["r2", "s3"] = "r2"
     aws_endpoint_url: str = ""  # http://localhost:4566 no LocalStack; vazio = AWS real
     aws_region: str = "us-east-1"
     aws_access_key_id: str = ""  # Vazio = o boto3 procura a credencial sozinho
     aws_secret_access_key: str = ""
+    s3_bucket_name: str = "classroom-evidence"
+    s3_public_url: str = ""  # Vazio = montada a partir do endpoint ou da região
     jwt_secret_id: str = ""  # Preenchido, o JWT_SECRET vem do Secrets Manager
 
     @model_validator(mode="after")
