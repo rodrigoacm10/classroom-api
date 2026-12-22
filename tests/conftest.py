@@ -1,5 +1,12 @@
 import asyncio
+import os
 import sys
+
+# Os testes não dependem do LocalStack, mesmo com o laboratório ligado no .env.
+# Variável de ambiente vence o .env no pydantic-settings.
+os.environ["STORAGE_PROVIDER"] = "r2"
+os.environ["SQS_QUEUE_URL"] = ""
+os.environ["JWT_SECRET_ID"] = ""
 
 import pytest
 from opentelemetry import trace
