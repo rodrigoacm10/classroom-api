@@ -3,6 +3,9 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
+from opentelemetry.trace import Span, Status, StatusCode
+
+from infra.telemetry import get_tracer
 from modules.assistant.domain.tools import (
     ADMIN_ONLY_TOOL_NAMES,
     GET_CLASS_ATTENDANCE_REPORT_TOOL_NAME,
@@ -82,6 +85,8 @@ from shared.exceptions import (
 )
 from shared.pagination import PaginationParams
 
+_STAFF_ROLES = frozenset({UserRole.ADMIN, UserRole.COORDENADOR, UserRole.PROFESSOR})
+
 _ROSTER_STATUS_ALIASES: dict[str, str] = {
     "PRESENTE": "PRESENTE",
     "REGULAR": "PRESENTE",
@@ -160,7 +165,29 @@ class AssistantToolExecutor:
         arguments: dict[str, Any],
     ) -> str:
         """Executa uma ferramenta operacional retornando texto formatado em pt-BR."""
+        with get_tracer().start_as_current_span("assistant.tool") as span:
+            span.set_attribute("locus.tool.name", tool_name)
+            return await self._execute_recorded(
+                span, ctx=ctx, tool_name=tool_name, arguments=arguments
+            )
+
+    async def _execute_recorded(
+        self,
+        span: Span,
+        *,
+        ctx: ToolExecutionContext,
+        tool_name: str,
+        arguments: dict[str, Any],
+    ) -> str:
+        if ctx.user_role not in _STAFF_ROLES:
+            span.set_attribute("locus.tool.outcome", "denied")
+            return (
+                "Acesso negado: esta consulta é restrita a administradores, "
+                "coordenadores e professores."
+            )
+
         if tool_name in ADMIN_ONLY_TOOL_NAMES and ctx.user_role != UserRole.ADMIN:
+            span.set_attribute("locus.tool.outcome", "denied")
             return (
                 "Acesso negado: esta consulta é restrita a administradores (ADMIN) da instituição."
             )
@@ -177,12 +204,23 @@ class AssistantToolExecutor:
         }
         handler = handlers.get(tool_name)
         if handler is None:
+            span.set_attribute("locus.tool.outcome", "unsupported")
             return f"Ferramenta '{tool_name}' não suportada."
 
         try:
-            return await handler(ctx, arguments)
-        except (ValueError, ResourceNotFoundException, ForbiddenException, BusinessRuleException) as exc:
+            result = await handler(ctx, arguments)
+        except (
+            ValueError,
+            ResourceNotFoundException,
+            ForbiddenException,
+            BusinessRuleException,
+        ) as exc:
+            span.record_exception(exc)
+            span.set_status(Status(StatusCode.ERROR))
+            span.set_attribute("locus.tool.outcome", "error")
             return str(exc)
+        span.set_attribute("locus.tool.outcome", "ok")
+        return result
 
     async def _assert_can_access_class(
         self,
@@ -492,9 +530,7 @@ class AssistantToolExecutor:
             )
             lines.append(f"  • {item.student_name}: {bucket}{distance_info}")
         if len(filtered) > len(shown):
-            lines.append(
-                f"(Lista truncada em {len(shown)} de {len(filtered)} alunos.)"
-            )
+            lines.append(f"(Lista truncada em {len(shown)} de {len(filtered)} alunos.)")
         return "\n".join(lines)
 
     async def _handle_student_attendance(
@@ -583,9 +619,7 @@ class AssistantToolExecutor:
                 search=search,
             )
         )
-        metrics = await self._get_room_metrics.execute(
-            GetRoomMetricsInput(tenant_id=ctx.tenant_id)
-        )
+        metrics = await self._get_room_metrics.execute(GetRoomMetricsInput(tenant_id=ctx.tenant_id))
 
         lines = [
             f"Salas cadastradas (/dashboard/salas) — total na instituição: {metrics.total_rooms}, "
@@ -656,9 +690,7 @@ class AssistantToolExecutor:
     def _parse_session_status(raw: str) -> SessionStatus:
         parsed = _SESSION_STATUS_ALIASES.get(raw.strip().upper())
         if parsed is None:
-            raise ValueError(
-                f"Status de sessão inválido: '{raw}'. Use OPEN, CLOSED ou CANCELLED."
-            )
+            raise ValueError(f"Status de sessão inválido: '{raw}'. Use OPEN, CLOSED ou CANCELLED.")
         return parsed
 
     @staticmethod
@@ -708,4 +740,3 @@ class AssistantToolExecutor:
     def _fmt_pct(rate: float) -> str:
         pct = rate * 100 if rate <= 1.0 else rate
         return f"{pct:.1f}%"
-

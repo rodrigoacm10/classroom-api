@@ -1,3 +1,5 @@
+import asyncio
+import sys
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
@@ -8,6 +10,11 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from config.settings import settings
+
+# No Windows o asyncio usa ProactorEventLoop. O psycopg assíncrono só conecta
+# no SelectorEventLoop. No Linux o padrão já é esse.
+if sys.platform == "win32":
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 # O engine assíncrono usa o driver psycopg3 (postgresql+psycopg).
 # echo=False em produção; pode ser True para depuração local.

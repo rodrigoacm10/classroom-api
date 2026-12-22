@@ -147,3 +147,57 @@ class TestRetrieveKnowledgeUseCase:
         assert repo.last_limit == 8
         assert len(results) == 2
         assert results[0].chunk_id == shared_id
+
+    async def test_drops_vector_hits_below_the_similarity_floor(self) -> None:
+        strong_id = uuid4()
+        strong = _make_chunk("04-chamadas", "Abrir chamada", score=0.82, cid=strong_id)
+        weak = _make_chunk("01-visao", "Visão geral", score=0.31)
+
+        use_case = RetrieveKnowledgeUseCase(
+            knowledge_repo=FakeHybridKnowledgeRepository(
+                vector_results=[weak, strong],
+                fts_results=[],
+            ),
+            embedding_provider=FakeEmbeddingProvider(),
+        )
+
+        results = await use_case.execute(
+            RetrieveKnowledgeInput(query="abrir chamada", user_role=UserRole.PROFESSOR)
+        )
+
+        assert [chunk.chunk_id for chunk in results] == [strong_id]
+
+    async def test_returns_empty_when_every_vector_hit_is_below_the_floor(self) -> None:
+        weak = _make_chunk("01-visao", "Visão geral", score=0.22)
+        use_case = RetrieveKnowledgeUseCase(
+            knowledge_repo=FakeHybridKnowledgeRepository(
+                vector_results=[weak],
+                fts_results=[],
+            ),
+            embedding_provider=FakeEmbeddingProvider(),
+        )
+
+        results = await use_case.execute(
+            RetrieveKnowledgeInput(query="receita de bolo", user_role=UserRole.PROFESSOR)
+        )
+
+        assert results == []
+
+    async def test_keeps_a_keyword_hit_when_the_vector_neighbor_is_below_the_floor(self) -> None:
+        keyword_id = uuid4()
+        keyword = _make_chunk("04-chamadas", "Código de 6 caracteres", score=0.4, cid=keyword_id)
+        weak_neighbor = _make_chunk("02-salas", "Raio", score=0.2)
+
+        use_case = RetrieveKnowledgeUseCase(
+            knowledge_repo=FakeHybridKnowledgeRepository(
+                vector_results=[weak_neighbor],
+                fts_results=[keyword],
+            ),
+            embedding_provider=FakeEmbeddingProvider(),
+        )
+
+        results = await use_case.execute(
+            RetrieveKnowledgeInput(query="código de 6 caracteres", user_role=UserRole.PROFESSOR)
+        )
+
+        assert [chunk.chunk_id for chunk in results] == [keyword_id]

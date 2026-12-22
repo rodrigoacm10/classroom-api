@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFil
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from infra.database.session import get_db
-from infra.storage.r2_storage_service import R2StorageService
+from infra.storage.storage_factory import create_storage_service
 from modules.attendance.application.use_cases.cancel_session import (
     CancelAttendanceSessionInput,
     CancelAttendanceSessionUseCase,
@@ -339,7 +339,7 @@ async def upload_session_evidence_photo(
 
     session_repo = SessionSQLAlchemyRepository(session=db)
     upload_repo = EvidencePhotoUploadSQLAlchemyRepository(session=db)
-    storage_service = R2StorageService()
+    storage_service = create_storage_service()
 
     use_case = UploadEvidencePhotoUseCase(
         session_repo=session_repo,
@@ -383,7 +383,7 @@ async def confirm_attendance(
     enrollment_repo = EnrollmentSQLAlchemyRepository(session=db)
     room_repo = RoomSQLAlchemyRepository(session=db)
     upload_repo = EvidencePhotoUploadSQLAlchemyRepository(session=db)
-    storage_service = R2StorageService()
+    storage_service = create_storage_service()
 
     use_case = ConfirmAttendanceUseCase(
         session_repo=session_repo,

@@ -1,6 +1,9 @@
 from dataclasses import dataclass
 from uuid import UUID
 
+from opentelemetry.trace import Span
+
+from infra.telemetry import get_tracer
 from modules.assistant.domain.repositories.conversation_repository import ConversationRepository
 from modules.assistant.domain.services.llm_provider import LLMProvider
 
@@ -42,6 +45,10 @@ class SummarizeConversationUseCase:
         self._batch_threshold = batch_threshold
 
     async def execute(self, data: SummarizeConversationInput) -> str | None:
+        with get_tracer().start_as_current_span("assistant.summarize") as span:
+            return await self._summarize(span, data)
+
+    async def _summarize(self, span: Span, data: SummarizeConversationInput) -> str | None:
         total_messages = await self._conversation_repo.count_messages(
             conversation_id=data.conversation_id
         )
@@ -49,6 +56,7 @@ class SummarizeConversationUseCase:
         unsummarized_count = eligible_count - data.summary_message_count
 
         if unsummarized_count < self._batch_threshold:
+            span.set_attribute("locus.summarize.updated", False)
             return None
 
         slice_messages = await self._conversation_repo.get_messages_slice(
@@ -57,6 +65,7 @@ class SummarizeConversationUseCase:
             limit=unsummarized_count,
         )
         if not slice_messages:
+            span.set_attribute("locus.summarize.updated", False)
             return None
 
         transcript_lines = [
@@ -84,6 +93,7 @@ class SummarizeConversationUseCase:
 
         new_summary = "".join(parts).strip()
         if not new_summary:
+            span.set_attribute("locus.summarize.updated", False)
             return None
 
         new_count = data.summary_message_count + len(slice_messages)
@@ -92,5 +102,5 @@ class SummarizeConversationUseCase:
             summary=new_summary,
             summary_message_count=new_count,
         )
+        span.set_attribute("locus.summarize.updated", True)
         return new_summary
-

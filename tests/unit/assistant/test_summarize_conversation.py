@@ -87,7 +87,12 @@ class TestSummarizeConversationUseCase:
         llm = FakeLLMProvider(
             turns=[
                 [LLMStreamEvent(kind="delta", text="Resumo inicial: turnos 1 a 6 sobre Física.")],
-                [LLMStreamEvent(kind="delta", text="Resumo atualizado: turnos 1 a 12 sobre Física e Cálculo.")],
+                [
+                    LLMStreamEvent(
+                        kind="delta",
+                        text="Resumo atualizado: turnos 1 a 12 sobre Física e Cálculo.",
+                    )
+                ],
             ]
         )
         use_case = SummarizeConversationUseCase(
@@ -189,7 +194,11 @@ class TestSummarizeConversationUseCase:
         events = [ev async for ev in stream]
 
         assert [ev.event for ev in events] == ["delta", "done"]
-        assert "## Resumo da conversa anterior" in llm.recorded_calls[0]["system_prompt"]
-        assert "Física I" in llm.recorded_calls[0]["system_prompt"]
+        prompt = llm.recorded_calls[0]["system_prompt"]
+        messages = llm.recorded_calls[0]["messages"]
+        assert "Resumo da conversa anterior" not in prompt
+        assert "Física I" not in prompt
+        assert messages[-2]["content"].startswith("<<<LOCUS_DADOS>>>")
+        assert "Física I" in messages[-2]["content"]
+        assert messages[-1]["content"] == "E qual era a taxa média dela mesmo?"
         failing_summarizer.execute.assert_awaited_once()
-

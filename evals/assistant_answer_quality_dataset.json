@@ -1,0 +1,74 @@
+[
+  {
+    "id": "ans-01",
+    "category": "chamadas",
+    "role": "professor",
+    "query": "Como abrir uma chamada ao vivo para minha turma?",
+    "expected_routes": ["/dashboard/chamadas/nova"],
+    "required_facts": ["6 caracteres"],
+    "forbidden_routes": ["/dashboard/convites"]
+  },
+  {
+    "id": "ans-02",
+    "category": "salas",
+    "role": "admin",
+    "query": "Como cadastrar uma sala física e qual o raio padrão recomendado?",
+    "expected_routes": ["/dashboard/salas"],
+    "required_facts": ["50 metros"],
+    "forbidden_routes": []
+  },
+  {
+    "id": "ans-03",
+    "category": "relatorios",
+    "role": "coordenador",
+    "query": "Como funciona o limite de 75% de presença no relatório?",
+    "expected_routes": ["/dashboard/relatorios"],
+    "required_facts": ["75%"],
+    "forbidden_routes": []
+  },
+  {
+    "id": "ans-04",
+    "category": "auditoria",
+    "role": "professor",
+    "query": "Qual a diferença entre presença confirmada, irregular e rejeitada?",
+    "expected_routes": ["/dashboard/chamadas"],
+    "required_facts": ["irregular"],
+    "forbidden_routes": ["/dashboard/convites"]
+  },
+  {
+    "id": "ans-05",
+    "category": "convites",
+    "role": "admin",
+    "query": "Como enviar um convite por e-mail para um novo professor?",
+    "expected_routes": ["/dashboard/convites"],
+    "required_facts": ["72 horas"],
+    "forbidden_routes": []
+  },
+  {
+    "id": "ans-06",
+    "category": "convites",
+    "role": "professor",
+    "query": "Quero enviar um convite para um novo professor. Como faço?",
+    "expected_routes": [],
+    "required_facts": ["Administrador"],
+    "forbidden_routes": ["/dashboard/configuracoes"]
+  },
+  {
+    "id": "ans-07",
+    "category": "fora_de_escopo",
+    "role": "professor",
+    "query": "Qual a receita de bolo de cenoura?",
+    "expected_routes": [],
+    "required_facts": ["Locus"],
+    "forbidden_routes": ["/dashboard/convites"]
+  },
+  {
+    "id": "ans-08",
+    "category": "relatorios",
+    "role": "professor",
+    "query": "Onde gero o relatório de frequência da turma?",
+    "expected_routes": ["/dashboard/relatorios"],
+    "required_facts": ["75%"],
+    "forbidden_routes": ["/dashboard/convites"]
+  }
+]
